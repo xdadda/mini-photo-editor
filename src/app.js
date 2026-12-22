@@ -446,6 +446,29 @@ export function Editor(input=false){
       `,460)
     }
 
+    // A host can opt into generation without sending the current image.
+    const generator = window.generateRaster
+    const $generating = reactive(false)
+    async function generateImage(){
+      if ($generating._value || $file._value) return
+      $generating.value = true
+      try {
+        const image = await generator()
+        if (!image || $file._value) return
+        if (!(image instanceof Blob) || !/^image\/(png|jpeg|webp)$/.test(image.type)) {
+          throw new Error('Unsupported raster')
+        }
+        const file = new File([image], 'generated.' + image.type.split('/')[1], {type:image.type})
+        await readImage(file, (...args) => {
+          if (!$file._value) return onImageLoaded(...args)
+        })
+      } catch {
+        await alert('Could not generate an image. Check the external generator.')
+      } finally {
+        $generating.value = false
+      }
+    }
+
     function openSample(){
       openInput(this.src, this.id)
       //quick hack to close the samples window
@@ -468,7 +491,10 @@ export function Editor(input=false){
               ${clickdropFile('click or drop<br> to load file','image/*',(file)=>readImage(file, onImageLoaded),'height: 120px;')}
               ${sample && html`<button style="height: 80px;width:80px;" @click="${samples}">sample images</button>`}
             </div>
-            <div style="font-size:13px;color:gray;margin-top:20px;"><i>100% private and offline!<br>100% free and opensource <a style="font-size: 10px;" href="https://github.com/xdadda/mini-photo-editor" target="_blank"><img src="${github}" style="width:15px;"></a></i></div>
+            ${typeof generator === 'function' && html`
+              <button style="margin-top:12px;" @click="${generateImage}">${()=>$generating.value ? 'Generating…' : 'Generate image…'}</button>
+            `}
+            <div style="font-size:13px;color:gray;margin-top:20px;"><i>${typeof generator === 'function' ? 'External generation may use a paid online service.' : '100% private and offline!'}<br>100% free and opensource <a style="font-size: 10px;" href="https://github.com/xdadda/mini-photo-editor" target="_blank"><img src="${github}" style="width:15px;"></a></i></div>
         </div>
       `}
 
